@@ -19,4 +19,12 @@ RSpec.describe ApolloFederation::Any do
       described_class.coerce_input(params, nil),
     ).to eql(one: 1, two: 2, __typename: 'Thing')
   end
+
+  it 'raises a CoercionError for values that are not objects' do
+    ['abc', 1, [1, 2], nil].each do |value|
+      expect { described_class.coerce_input(value, nil) }.to raise_error(
+        GraphQL::CoercionError, '_Any must be an object with a __typename field',
+      )
+    end
+  end
 end

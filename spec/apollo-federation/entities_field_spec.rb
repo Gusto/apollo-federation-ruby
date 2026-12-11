@@ -7,6 +7,11 @@ require 'apollo-federation/field'
 require 'apollo-federation/object'
 
 RSpec.describe ApolloFederation::EntitiesField do
+  it 'does not add private helper methods to the Query class' do
+    # ClassMethods is extended onto the user's Query class, so helpers there could clash.
+    expect(ApolloFederation::EntitiesField::ClassMethods.private_instance_methods(false)).to be_empty
+  end
+
   shared_examples 'entities field' do
     let(:base_object) do
       base_field = Class.new(GraphQL::Schema::Field) do
@@ -222,9 +227,18 @@ RSpec.describe ApolloFederation::EntitiesField do
             context 'when typename corresponds to a type that does not exist in the schema' do
               let(:typename) { 'TypeNotInSchema' }
 
-              it 'raises' do
-                expect(-> { execute_query }).to raise_error(
-                  /The _entities resolver tried to load an entity for type "TypeNotInSchema"/,
+              it { is_expected.to eq [nil] }
+
+              it 'returns an error at the index of the representation' do
+                expect(errors).to match(
+                  [
+                    a_hash_including(
+                      'message' => a_string_matching(
+                        /The _entities resolver tried to load an entity for type "TypeNotInSchema"/,
+                      ),
+                      'path' => ['_entities', 0],
+                    ),
+                  ],
                 )
               end
             end
@@ -588,6 +602,336 @@ RSpec.describe ApolloFederation::EntitiesField do
               end
             end
           end
+
+          context 'when representations are invalid or fail to resolve' do
+            let(:typename) { type_with_key.graphql_name }
+            let(:execute_query) do
+              schema.execute(query, variables: { representations: representations })
+            end
+            let(:errors) { execute_query['errors'] }
+            let(:error_summaries) { errors.map { |error| [error['path'], error['message']] } }
+            let(:schema) do
+              mutation_class = mutation
+              orphans = [type_with_key, non_entity_type, enum_type]
+              Class.new(base_schema) do
+                mutation mutation_class
+                orphan_types(*orphans)
+              end
+            end
+            let(:non_entity_type) do
+              Class.new(base_object) do
+                graphql_name 'NotAnEntity'
+                field :id, 'ID', null: false
+              end
+            end
+            let(:enum_type) do
+              Class.new(GraphQL::Schema::Enum) do
+                graphql_name 'NotAnObject'
+                value 'ONE'
+              end
+            end
+            let(:type_with_key) do
+              Class.new(base_object) do
+                graphql_name 'TypeWithKey'
+                key fields: :id
+                field :id, 'ID', null: false
+                field :other_field, 'String', null: true
+
+                def self.resolve_reference(reference, _context)
+                  raise GraphQL::ExecutionError, "cannot load #{reference[:id]}" if reference[:id] == 2
+                  raise 'unexpected' if reference[:id] == 99
+
+                  { id: reference[:id], other_field: "loaded-#{reference[:id]}" }
+                end
+              end
+            end
+
+            context 'when a representation has no usable __typename' do
+              let(:representations) do
+                [
+                  { __typename: typename, id: 1 },
+                  {},
+                  { __typename: nil, id: 2 },
+                  { __typename: 123, id: 3 },
+                  { __typename: typename, id: 4 },
+                ]
+              end
+
+              it 'resolves the other representations' do
+                expect(execute_query['data']['_entities']).to eq(
+                  [
+                    { 'id' => '1', 'otherField' => 'loaded-1' },
+                    nil,
+                    nil,
+                    nil,
+                    { 'id' => '4', 'otherField' => 'loaded-4' },
+                  ],
+                )
+              end
+
+              it 'returns an error at the index of each bad representation' do
+                message = 'Representation is missing a __typename'
+                expect(error_summaries).to eq(
+                  [[['_entities', 1], message], [['_entities', 2], message], [['_entities', 3], message]],
+                )
+              end
+            end
+
+            context 'when the __typename is an object type that is not an entity' do
+              let(:representations) { [{ __typename: 'NotAnEntity', id: 1 }, { __typename: typename, id: 4 }] }
+
+              it 'resolves the other representations' do
+                expect(execute_query['data']['_entities']).to eq([nil, { 'id' => '4', 'otherField' => 'loaded-4' }])
+              end
+
+              it 'returns an error at the index of the representation' do
+                expect(error_summaries).to match(
+                  [[['_entities', 0], /tried to load an entity for type "NotAnEntity"/]],
+                )
+              end
+            end
+
+            context 'when the __typename is not an object type' do
+              let(:representations) { [{ __typename: 'NotAnObject', id: 1 }, { __typename: typename, id: 4 }] }
+
+              it 'resolves the other representations' do
+                expect(execute_query['data']['_entities']).to eq([nil, { 'id' => '4', 'otherField' => 'loaded-4' }])
+              end
+
+              it 'returns an error at the index of the representation' do
+                expect(error_summaries).to match(
+                  [[['_entities', 0], /tried to load an entity for type "NotAnObject"/]],
+                )
+              end
+            end
+
+            context 'when the same bad __typename is used more than once' do
+              let(:representations) do
+                [{ __typename: 'Nope', id: 1 }, { __typename: typename, id: 4 }, { __typename: 'Nope', id: 2 }]
+              end
+
+              it 'returns an error at each index' do
+                expect(error_summaries.map(&:first)).to eq([['_entities', 0], ['_entities', 2]])
+              end
+            end
+
+            context 'when a representation is not an object' do
+              ['abc', 1, [1, 2]].each do |bad_representation|
+                context "with #{bad_representation.inspect}" do
+                  let(:representations) { [bad_representation] }
+
+                  it 'returns a variable coercion error without raising' do
+                    expect(execute_query.to_h).to match(
+                      'errors' => [
+                        a_hash_including(
+                          'message' => a_string_including('_Any must be an object with a __typename field'),
+                        ),
+                      ],
+                    )
+                  end
+                end
+              end
+            end
+
+            context 'when resolve_reference raises a GraphQL::ExecutionError for one item' do
+              let(:representations) { [1, 2, 3].map { |id| { __typename: typename, id: id } } }
+
+              it 'resolves the other items' do
+                expect(execute_query['data']['_entities']).to eq(
+                  [
+                    { 'id' => '1', 'otherField' => 'loaded-1' },
+                    nil,
+                    { 'id' => '3', 'otherField' => 'loaded-3' },
+                  ],
+                )
+              end
+
+              it 'returns an error at the index of the failing item' do
+                expect(error_summaries).to eq([[['_entities', 1], 'cannot load 2']])
+              end
+            end
+
+            context 'when resolve_reference raises another kind of error' do
+              let(:representations) { [{ __typename: typename, id: 99 }] }
+
+              it 'raises' do
+                expect { execute_query }.to raise_error(RuntimeError, 'unexpected')
+              end
+            end
+
+            context 'when resolve_references raises a GraphQL::ExecutionError for one type' do
+              let(:failing_type) do
+                Class.new(base_object) do
+                  graphql_name 'FailingType'
+                  key fields: :id
+                  field :id, 'ID', null: false
+
+                  def self.resolve_references(_references, _context)
+                    raise GraphQL::ExecutionError, 'batch failed'
+                  end
+                end
+              end
+              let(:mutation) do
+                failing_type_class = failing_type
+                type_with_key_class = type_with_key
+                Class.new(base_object) do
+                  graphql_name 'Mutation'
+                  field :type_with_key, type_with_key_class, null: true
+                  field :failing_type, failing_type_class, null: true
+                end
+              end
+              let(:query) do
+                <<~GRAPHQL
+                  query EntitiesQuery($representations: [_Any!]!) {
+                    _entities(representations: $representations) {
+                      ... on TypeWithKey { id otherField }
+                      ... on FailingType { id }
+                    }
+                  }
+                GRAPHQL
+              end
+              let(:representations) do
+                [
+                  { __typename: 'FailingType', id: 1 },
+                  { __typename: typename, id: 3 },
+                  { __typename: 'FailingType', id: 4 },
+                ]
+              end
+
+              it 'resolves the other type' do
+                expect(execute_query['data']['_entities']).to eq(
+                  [nil, { 'id' => '3', 'otherField' => 'loaded-3' }, nil],
+                )
+              end
+
+              it 'returns an error at each index of the failing type' do
+                expect(error_summaries).to eq(
+                  [[['_entities', 0], 'batch failed'], [['_entities', 2], 'batch failed']],
+                )
+              end
+            end
+
+            context 'when resolve_references returns the same GraphQL::ExecutionError for several items' do
+              let(:failing_type) do
+                Class.new(base_object) do
+                  graphql_name 'FailingType'
+                  key fields: :id
+                  field :id, 'ID', null: false
+
+                  def self.resolve_references(references, _context)
+                    error = GraphQL::ExecutionError.new('shared failure')
+                    references.map { error }
+                  end
+                end
+              end
+              let(:mutation) do
+                failing_type_class = failing_type
+                type_with_key_class = type_with_key
+                Class.new(base_object) do
+                  graphql_name 'Mutation'
+                  field :type_with_key, type_with_key_class, null: true
+                  field :failing_type, failing_type_class, null: true
+                end
+              end
+              let(:query) do
+                <<~GRAPHQL
+                  query EntitiesQuery($representations: [_Any!]!) {
+                    _entities(representations: $representations) {
+                      ... on TypeWithKey { id otherField }
+                      ... on FailingType { id }
+                    }
+                  }
+                GRAPHQL
+              end
+              let(:representations) do
+                [
+                  { __typename: 'FailingType', id: 1 },
+                  { __typename: typename, id: 3 },
+                  { __typename: 'FailingType', id: 4 },
+                ]
+              end
+
+              it 'returns an error with the correct path at each index' do
+                expect(error_summaries).to eq(
+                  [[['_entities', 0], 'shared failure'], [['_entities', 2], 'shared failure']],
+                )
+              end
+            end
+
+            context 'when resolve_references returns a lazy that raises a GraphQL::ExecutionError' do
+              let(:failing_type) do
+                lazy_resolver_class = lazy_resolver
+                Class.new(base_object) do
+                  graphql_name 'FailingType'
+                  key fields: :id
+                  field :id, 'ID', null: false
+
+                  define_singleton_method(:resolve_references) do |_references, _context|
+                    lazy_resolver_class.new { raise GraphQL::ExecutionError, 'batch failed' }
+                  end
+                end
+              end
+              let(:mutation) do
+                failing_type_class = failing_type
+                type_with_key_class = type_with_key
+                Class.new(base_object) do
+                  graphql_name 'Mutation'
+                  field :type_with_key, type_with_key_class, null: true
+                  field :failing_type, failing_type_class, null: true
+                end
+              end
+              let(:schema) do
+                mutation_class = mutation
+                lazy_resolver_class = lazy_resolver
+                orphans = [type_with_key, non_entity_type, enum_type]
+                Class.new(base_schema) do
+                  lazy_resolve(lazy_resolver_class, :resolve)
+                  mutation mutation_class
+                  orphan_types(*orphans)
+                end
+              end
+              let(:lazy_resolver) do
+                Class.new do
+                  def initialize(&callable)
+                    @callable = callable
+                  end
+
+                  def resolve
+                    @callable.call
+                  end
+                end
+              end
+              let(:query) do
+                <<~GRAPHQL
+                  query EntitiesQuery($representations: [_Any!]!) {
+                    _entities(representations: $representations) {
+                      ... on TypeWithKey { id otherField }
+                      ... on FailingType { id }
+                    }
+                  }
+                GRAPHQL
+              end
+              let(:representations) do
+                [
+                  { __typename: 'FailingType', id: 1 },
+                  { __typename: typename, id: 3 },
+                  { __typename: 'FailingType', id: 4 },
+                ]
+              end
+
+              it 'resolves the other type' do
+                expect(execute_query['data']['_entities']).to eq(
+                  [nil, { 'id' => '3', 'otherField' => 'loaded-3' }, nil],
+                )
+              end
+
+              it 'returns an error at each index of the failing type' do
+                expect(error_summaries).to eq(
+                  [[['_entities', 0], 'batch failed'], [['_entities', 2], 'batch failed']],
+                )
+              end
+            end
+          end
         end
       end
     end
@@ -705,17 +1049,96 @@ RSpec.describe ApolloFederation::EntitiesField do
         end
       end
 
+      let(:non_entity_type) do
+        Class.new(base_object) do
+          graphql_name 'NotAnEntity'
+          field :id, 'ID', null: false, hash_key: :id
+        end
+      end
+
+      let(:enum_type) do
+        Class.new(GraphQL::Schema::Enum) do
+          graphql_name 'NotAnObject'
+          value 'ONE'
+        end
+      end
+
+      # id 2 raises a GraphQL::ExecutionError, id 99 raises a RuntimeError.
+      let(:type_with_failing_reference) do
+        Class.new(base_object) do
+          graphql_name 'TypeWithFailingReference'
+          key fields: :id
+          field :id, 'ID', null: false, hash_key: :id
+          field :other_field, 'String', null: true, hash_key: :other_field
+
+          def self.resolve_reference(reference, _context)
+            raise GraphQL::ExecutionError, "cannot load #{reference[:id]}" if reference[:id] == 2
+            raise 'unexpected' if reference[:id] == 99
+
+            { id: reference[:id], other_field: "loaded-#{reference[:id]}" }
+          end
+        end
+      end
+
+      let(:type_with_lazy_failing_reference) do
+        Class.new(base_object) do
+          graphql_name 'TypeWithLazyFailingReference'
+          key fields: :id
+          field :id, 'ID', null: false, hash_key: :id
+          field :other_field, 'String', null: true, hash_key: :other_field
+
+          define_singleton_method(:resolve_reference) do |reference, _context|
+            GraphQL::Execution::Lazy.new do
+              raise GraphQL::ExecutionError, "cannot load #{reference[:id]}" if reference[:id] == 2
+
+              { id: reference[:id], other_field: "lazily-loaded-#{reference[:id]}" }
+            end
+          end
+        end
+      end
+
+      let(:type_with_failing_references) do
+        Class.new(base_object) do
+          graphql_name 'TypeWithFailingReferences'
+          key fields: :id
+          field :id, 'ID', null: false, hash_key: :id
+
+          def self.resolve_references(_references, _context)
+            raise GraphQL::ExecutionError, 'batch failed'
+          end
+        end
+      end
+
+      let(:type_with_lazy_failing_references) do
+        Class.new(base_object) do
+          graphql_name 'TypeWithLazyFailingReferences'
+          key fields: :id
+          field :id, 'ID', null: false, hash_key: :id
+
+          define_singleton_method(:resolve_references) do |_references, _context|
+            GraphQL::Execution::Lazy.new { raise GraphQL::ExecutionError, 'lazy batch failed' }
+          end
+        end
+      end
+
       let(:query) do
         type_with_reference_class = type_with_reference
         type_with_references_class = type_with_references
         type_with_lazy_reference_class = type_with_lazy_reference
         type_with_plain_lazy_reference_class = type_with_plain_lazy_reference
+        other_classes = [
+          non_entity_type, enum_type, type_with_failing_reference, type_with_lazy_failing_reference,
+          type_with_failing_references, type_with_lazy_failing_references,
+        ]
         Class.new(base_object) do
           graphql_name 'Query'
           field :type_with_reference, type_with_reference_class, null: true
           field :type_with_references, type_with_references_class, null: true
           field :type_with_lazy_reference, type_with_lazy_reference_class, null: true
           field :type_with_plain_lazy_reference, type_with_plain_lazy_reference_class, null: true
+          other_classes.each do |klass|
+            field klass.graphql_name.sub(/\A./, &:downcase), klass, null: true
+          end
         end
       end
 
@@ -867,14 +1290,220 @@ RSpec.describe ApolloFederation::EntitiesField do
           GRAPHQL
         end
         let(:variables) { { representations: [{ __typename: 'NotInSchema', id: 1 }] } }
-        let(:unknown_typename_error) { /The _entities resolver tried to load an entity for type "NotInSchema"/ }
-
-        it 'raises under classic' do
-          expect { classic_result }.to raise_error(unknown_typename_error)
+        let(:expected_result) do
+          {
+            'data' => { '_entities' => [nil] },
+            'errors' => [
+              {
+                'message' => 'The _entities resolver tried to load an entity for type "NotInSchema",' \
+                             ' but no object type of that name was found in the schema',
+                'locations' => [{ 'line' => 2, 'column' => 3 }],
+                'path' => ['_entities', 0],
+              },
+            ],
+          }
         end
 
-        it 'raises the same error under Next' do
-          expect { next_result }.to raise_error(unknown_typename_error)
+        include_examples 'matches classic'
+      end
+
+      # Every context below uses this query: fragments on all of the entity types, so that one
+      # request can mix representations of different types.
+      context 'with per-item errors' do
+        let(:query_string) do
+          <<~GRAPHQL
+            query($representations: [_Any!]!) {
+              _entities(representations: $representations) {
+                ... on TypeWithFailingReference { id otherField }
+                ... on TypeWithLazyFailingReference { id otherField }
+                ... on TypeWithReferences { id otherField }
+                ... on TypeWithFailingReferences { id }
+                ... on TypeWithLazyFailingReferences { id }
+              }
+            }
+          GRAPHQL
+        end
+        let(:error_location) { [{ 'line' => 2, 'column' => 3 }] }
+
+        def error_at(index, message)
+          { 'message' => message, 'locations' => error_location, 'path' => ['_entities', index] }
+        end
+
+        context 'with a missing or non-string __typename' do
+          let(:variables) do
+            { representations: [
+              { __typename: 'TypeWithReferences', id: 1 },
+              {},
+              { __typename: nil, id: 2 },
+              { __typename: 123, id: 3 },
+              { __typename: 'TypeWithReferences', id: 4 },
+            ] }
+          end
+          let(:message) { 'Representation is missing a __typename' }
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [
+                { 'id' => '1', 'otherField' => 'batched-1' },
+                nil,
+                nil,
+                nil,
+                { 'id' => '4', 'otherField' => 'batched-4' },
+              ] },
+              'errors' => [error_at(1, message), error_at(2, message), error_at(3, message)],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'with an object type that is not an entity' do
+          let(:variables) do
+            { representations: [
+              { __typename: 'NotAnEntity', id: 1 },
+              { __typename: 'TypeWithReferences', id: 2 },
+            ] }
+          end
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [nil, { 'id' => '2', 'otherField' => 'batched-2' }] },
+              'errors' => [
+                error_at(
+                  0,
+                  'The _entities resolver tried to load an entity for type "NotAnEntity",' \
+                  ' but that type is not an entity (it is not a member of the _Entity union)',
+                ),
+              ],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'with an enum type' do
+          let(:variables) do
+            { representations: [
+              { __typename: 'NotAnObject', id: 1 },
+              { __typename: 'TypeWithReferences', id: 2 },
+            ] }
+          end
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [nil, { 'id' => '2', 'otherField' => 'batched-2' }] },
+              'errors' => [
+                error_at(
+                  0,
+                  'The _entities resolver tried to load an entity for type "NotAnObject",' \
+                  ' but no object type of that name was found in the schema',
+                ),
+              ],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'with a representation that is not an object' do
+          ['abc', 1, [1, 2]].each do |bad_representation|
+            context "with #{bad_representation.inspect}" do
+              let(:variables) { { representations: [bad_representation] } }
+
+              it 'returns a variable coercion error under both runtimes without raising' do
+                [classic_result, next_result].each do |result|
+                  expect(result['errors'].map { |error| error['message'] }).to match(
+                    [a_string_including('_Any must be an object with a __typename field')],
+                  )
+                end
+              end
+
+              it 'does not return data' do
+                expect([classic_result['data'], next_result['data']]).to eq([nil, nil])
+              end
+            end
+          end
+        end
+
+        context 'when resolve_reference raises a GraphQL::ExecutionError for one item' do
+          let(:variables) do
+            { representations: [1, 2, 3].map { |id| { __typename: 'TypeWithFailingReference', id: id } } }
+          end
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [
+                { 'id' => '1', 'otherField' => 'loaded-1' },
+                nil,
+                { 'id' => '3', 'otherField' => 'loaded-3' },
+              ] },
+              'errors' => [error_at(1, 'cannot load 2')],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'when a lazy resolve_reference raises a GraphQL::ExecutionError for one item' do
+          let(:variables) do
+            { representations: [1, 2, 3].map { |id| { __typename: 'TypeWithLazyFailingReference', id: id } } }
+          end
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [
+                { 'id' => '1', 'otherField' => 'lazily-loaded-1' },
+                nil,
+                { 'id' => '3', 'otherField' => 'lazily-loaded-3' },
+              ] },
+              'errors' => [error_at(1, 'cannot load 2')],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'when resolve_references raises a GraphQL::ExecutionError for one type' do
+          let(:variables) do
+            { representations: [
+              { __typename: 'TypeWithFailingReferences', id: 1 },
+              { __typename: 'TypeWithReferences', id: 2 },
+              { __typename: 'TypeWithFailingReferences', id: 3 },
+            ] }
+          end
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [nil, { 'id' => '2', 'otherField' => 'batched-2' }, nil] },
+              'errors' => [error_at(0, 'batch failed'), error_at(2, 'batch failed')],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'when resolve_references returns a lazy that raises a GraphQL::ExecutionError for one type' do
+          let(:variables) do
+            { representations: [
+              { __typename: 'TypeWithLazyFailingReferences', id: 1 },
+              { __typename: 'TypeWithReferences', id: 2 },
+              { __typename: 'TypeWithLazyFailingReferences', id: 3 },
+            ] }
+          end
+          let(:expected_result) do
+            {
+              'data' => { '_entities' => [nil, { 'id' => '2', 'otherField' => 'batched-2' }, nil] },
+              'errors' => [error_at(0, 'lazy batch failed'), error_at(2, 'lazy batch failed')],
+            }
+          end
+
+          include_examples 'matches classic'
+        end
+
+        context 'when resolve_reference raises another kind of error' do
+          let(:variables) { { representations: [{ __typename: 'TypeWithFailingReference', id: 99 }] } }
+
+          it 'raises under classic' do
+            expect { classic_result }.to raise_error(RuntimeError, /unexpected/)
+          end
+
+          it 'raises under Next' do
+            expect { next_result }.to raise_error(RuntimeError, /unexpected/)
+          end
         end
       end
     end
