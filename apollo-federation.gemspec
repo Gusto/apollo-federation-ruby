@@ -28,6 +28,7 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency 'graphql'
 
+  spec.add_runtime_dependency 'base64'
   spec.add_runtime_dependency 'google-protobuf', '< 5'
 
   spec.add_development_dependency 'actionpack'

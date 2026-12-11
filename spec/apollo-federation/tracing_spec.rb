@@ -97,7 +97,38 @@ RSpec.describe ApolloFederation::Tracing do
     def trace(query)
       result = schema.execute(query, context: { tracing_enabled: true })
 
-      ApolloFederation::Tracing::Trace.decode(Base64.decode64(result[:extensions][:ftv1]))
+      ApolloFederation::Tracing::Trace.decode(Base64.strict_decode64(result[:extensions][:ftv1]))
+    end
+
+    describe 'ftv1 encoding' do
+      let(:schema) do
+        query_obj = Class.new(GraphQL::Schema::Object) do
+          graphql_name 'Query'
+
+          (1..20).each do |i|
+            field :"field_#{i}", String, null: false
+
+            define_method(:"field_#{i}") { "value #{i}" }
+          end
+        end
+
+        Class.new(base_schema) do
+          query query_obj
+        end
+      end
+
+      let(:ftv1) do
+        query = "{ #{(1..20).map { |i| "field_#{i}" }.join(' ')} }"
+        schema.execute(query, context: { tracing_enabled: true })[:extensions][:ftv1]
+      end
+
+      it 'produces a value longer than one 60-character base64 line' do
+        expect(ftv1.length).to be > 60
+      end
+
+      it 'encodes ftv1 with strict base64 (no newlines)' do
+        expect(ftv1).not_to include("\n")
+      end
     end
 
     describe 'building the trace tree' do
