@@ -2,6 +2,7 @@ PATH
   remote: .
   specs:
     apollo-federation (3.10.6)
+      base64
       google-protobuf (< 5)
       graphql
 
