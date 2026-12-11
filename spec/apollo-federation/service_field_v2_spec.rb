@@ -1950,6 +1950,29 @@ RSpec.describe ApolloFederation::ServiceField do
       )
     end
 
+    it 'returns valid SDL for @requires directives with arguments' do
+      product = Class.new(base_object) do
+        graphql_name 'Product'
+        extend_type
+        key fields: :upc
+
+        field :upc, String, null: false, external: true
+        field :weight, Integer, null: true, external: true do
+          argument :unit, String, required: false
+        end
+        field :shipping_estimate, Integer, null: true, requires: { fields: 'weight(unit: KILO_GRAMS)' }
+      end
+
+      schema = Class.new(base_schema) do
+        orphan_types product
+        federation version: '2.0'
+      end
+
+      expect(execute_sdl(schema)).to include(
+        'shippingEstimate: Int @federation__requires(fields: "weight(unit: KILO_GRAMS)")',
+      )
+    end
+
     describe 'camelize option' do
       it 'camelizes by default' do
         product = Class.new(base_object) do
