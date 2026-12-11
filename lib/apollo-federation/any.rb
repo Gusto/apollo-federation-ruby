@@ -7,6 +7,10 @@ module ApolloFederation
     graphql_name '_Any'
 
     def self.coerce_input(value, _ctx)
+      unless value.respond_to?(:each_pair)
+        raise GraphQL::CoercionError, '_Any must be an object with a __typename field'
+      end
+
       # TODO: Should we convert it to a Mash-like object?
       result = {}
 
