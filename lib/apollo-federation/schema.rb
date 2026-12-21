@@ -3,7 +3,7 @@
 require 'apollo-federation/entities_field'
 require 'apollo-federation/service_field'
 require 'apollo-federation/entity'
-require 'apollo-federation/federated_document_from_schema_definition.rb'
+require 'apollo-federation/federated_document_from_schema_definition'
 
 module ApolloFederation
   module Schema
@@ -64,7 +64,7 @@ module ApolloFederation
 
         <<~SCHEMA
           extend schema
-            @link(url: "https://specs.apollo.dev/federation/v2.3"#{federation_namespace}, import: [#{(IMPORTED_DIRECTIVES.map { |directive| "\"@#{directive}\"" }).join(', ')}])
+            @link(url: "https://specs.apollo.dev/federation/v2.3"#{federation_namespace}, import: [#{IMPORTED_DIRECTIVES.map { |directive| "\"@#{directive}\"" }.join(', ')}])
 
         SCHEMA
       end

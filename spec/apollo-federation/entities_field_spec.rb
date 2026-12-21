@@ -15,14 +15,14 @@ RSpec.describe ApolloFederation::EntitiesField do
 
       Class.new(GraphQL::Schema::Object) do
         include ApolloFederation::Object
+
         field_class base_field
       end
     end
 
     context 'when a type with the key directive doesn\'t exist' do
       it 'does not add the _entities field' do
-        schema = Class.new(base_schema) do
-        end
+        schema = Class.new(base_schema)
 
         expect(schema.to_definition).to match_sdl(
           <<~GRAPHQL,
@@ -253,16 +253,16 @@ RSpec.describe ApolloFederation::EntitiesField do
               end
 
               context 'when the type does not define a resolve_reference method' do
-                it { is_expected.to match_array [{ 'id' => id.to_s, 'otherField' => nil }] }
+                it { is_expected.to contain_exactly({ 'id' => id.to_s, 'otherField' => nil }) }
                 it { expect(errors).to be_nil }
               end
 
               context 'when the type defines a resolve_references method' do
                 let(:representations) do
-                  [{ __typename: typename, id: id_1 }, { __typename: typename, id: id_2 }]
+                  [{ __typename: typename, id: first_id }, { __typename: typename, id: second_id }]
                 end
-                let(:id_1) { 123 }
-                let(:id_2) { 456 }
+                let(:first_id) { 123 }
+                let(:second_id) { 456 }
 
                 let(:type_with_key) do
                   Class.new(base_object) do
@@ -278,10 +278,8 @@ RSpec.describe ApolloFederation::EntitiesField do
                 end
 
                 it {
-                  expect(subject).to match_array [
-                    { 'id' => id_1.to_s, 'otherField' => 'data!' },
-                    { 'id' => id_2.to_s, 'otherField' => 'data2!' },
-                  ]
+                  expect(subject).to contain_exactly({ 'id' => first_id.to_s, 'otherField' => 'data!' },
+                                                     { 'id' => second_id.to_s, 'otherField' => 'data2!' })
                 }
 
                 it { expect(errors).to be_nil }
@@ -312,10 +310,8 @@ RSpec.describe ApolloFederation::EntitiesField do
                   end
 
                   it {
-                    expect(subject).to match_array [
-                      { 'id' => id_1.to_s, 'otherField' => 'data!' },
-                      { 'id' => id_2.to_s, 'otherField' => 'data2!' },
-                    ]
+                    expect(subject).to contain_exactly({ 'id' => first_id.to_s, 'otherField' => 'data!' },
+                                                       { 'id' => second_id.to_s, 'otherField' => 'data2!' })
                   }
 
                   it { expect(errors).to be_nil }
@@ -430,7 +426,7 @@ RSpec.describe ApolloFederation::EntitiesField do
                   end
                 end
 
-                it { is_expected.to match_array [{ 'id' => id.to_s, 'otherField' => 'data!' }] }
+                it { is_expected.to contain_exactly({ 'id' => id.to_s, 'otherField' => 'data!' }) }
                 it { expect(errors).to be_nil }
 
                 context 'when resolve_reference returns a lazy object' do
@@ -459,7 +455,7 @@ RSpec.describe ApolloFederation::EntitiesField do
                     end
                   end
 
-                  it { is_expected.to match_array [{ 'id' => id.to_s, 'otherField' => 'data!' }] }
+                  it { is_expected.to contain_exactly({ 'id' => id.to_s, 'otherField' => 'data!' }) }
                   it { expect(errors).to be_nil }
 
                   context 'when lazy object raises an error' do
@@ -469,12 +465,12 @@ RSpec.describe ApolloFederation::EntitiesField do
                       end
                     end
 
-                    let(:id1) { 123 }
-                    let(:id2) { 321 }
+                    let(:first_id) { 123 }
+                    let(:second_id) { 321 }
                     let(:representations) do
                       [
-                        { __typename: typename, id: id1 },
-                        { __typename: typename, id: id2 },
+                        { __typename: typename, id: first_id },
+                        { __typename: typename, id: second_id },
                       ]
                     end
 
@@ -541,7 +537,7 @@ RSpec.describe ApolloFederation::EntitiesField do
                     end
                   end
 
-                  it { is_expected.to match_array [{ 'myId' => id.to_s, 'otherField' => 'data!' }] }
+                  it { is_expected.to contain_exactly({ 'myId' => id.to_s, 'otherField' => 'data!' }) }
                   it { expect(errors).to be_nil }
                 end
 
@@ -560,7 +556,7 @@ RSpec.describe ApolloFederation::EntitiesField do
                     end
                   end
 
-                  it { is_expected.to match_array [{ 'myId' => id.to_s, 'otherField' => 'data!' }] }
+                  it { is_expected.to contain_exactly({ 'myId' => id.to_s, 'otherField' => 'data!' }) }
                   it { expect(errors).to be_nil }
                 end
 
@@ -582,7 +578,7 @@ RSpec.describe ApolloFederation::EntitiesField do
                     end
                   end
 
-                  it { is_expected.to match_array [{ 'myId' => id.to_s, 'otherField' => 'data!' }] }
+                  it { is_expected.to contain_exactly({ 'myId' => id.to_s, 'otherField' => 'data!' }) }
                   it { expect(errors).to be_nil }
                 end
               end
@@ -632,6 +628,7 @@ RSpec.describe ApolloFederation::EntitiesField do
         base_field_class = base_field
         Class.new(GraphQL::Schema::Object) do
           include ApolloFederation::Object
+
           field_class base_field_class
         end
       end
@@ -723,6 +720,7 @@ RSpec.describe ApolloFederation::EntitiesField do
         query_class = query
         built_schema = Class.new(GraphQL::Schema) do
           include ApolloFederation::Schema
+
           query query_class
           use GraphQL::Dataloader
           self.dataloader_class = GraphQL::Dataloader
@@ -759,7 +757,7 @@ RSpec.describe ApolloFederation::EntitiesField do
           { 'data' => { '_entities' => [{ 'id' => '123', 'otherField' => 'resolved!' }] } }
         end
 
-        include_examples 'matches classic'
+        it_behaves_like 'matches classic'
       end
 
       context 'with a batched resolve_references' do
@@ -785,7 +783,7 @@ RSpec.describe ApolloFederation::EntitiesField do
           ] } }
         end
 
-        include_examples 'matches classic'
+        it_behaves_like 'matches classic'
       end
 
       context 'with a Dataloader-backed (lazy) resolve_reference' do
@@ -803,7 +801,7 @@ RSpec.describe ApolloFederation::EntitiesField do
           { 'data' => { '_entities' => [{ 'id' => '7', 'otherField' => 'loaded-7' }] } }
         end
 
-        include_examples 'matches classic'
+        it_behaves_like 'matches classic'
       end
 
       context 'with a GraphQL::Execution::Lazy-returning resolve_reference' do
@@ -821,7 +819,7 @@ RSpec.describe ApolloFederation::EntitiesField do
           { 'data' => { '_entities' => [{ 'id' => '9', 'otherField' => 'lazily-loaded-9' }] } }
         end
 
-        include_examples 'matches classic'
+        it_behaves_like 'matches classic'
       end
 
       context 'with multiple __typenames in one request' do
@@ -853,7 +851,7 @@ RSpec.describe ApolloFederation::EntitiesField do
           ] } }
         end
 
-        include_examples 'matches classic'
+        it_behaves_like 'matches classic'
       end
 
       context 'with an unknown __typename' do
@@ -894,6 +892,7 @@ RSpec.describe ApolloFederation::EntitiesField do
         base_field_class = base_field
         Class.new(GraphQL::Schema::Object) do
           include ApolloFederation::Object
+
           field_class base_field_class
         end
       end
@@ -953,6 +952,7 @@ RSpec.describe ApolloFederation::EntitiesField do
         query_class = query
         Class.new(GraphQL::Schema) do
           include ApolloFederation::Schema
+
           query query_class
           use GraphQL::Dataloader
           self.dataloader_class = GraphQL::Dataloader
