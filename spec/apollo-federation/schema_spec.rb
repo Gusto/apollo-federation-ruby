@@ -18,6 +18,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns the specified version when set to 2.0' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: '2.0'
       end
 
@@ -27,6 +28,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns the specified version when set to 2.3' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: '2.3'
       end
 
@@ -38,6 +40,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns false when version is an integer less than 2.0' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: 1
       end
 
@@ -47,6 +50,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns false when version is less than 2.0' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: '1.5'
       end
 
@@ -56,6 +60,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns true when the version is an integer equal to 2' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: 2
       end
 
@@ -65,6 +70,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns true when the version is a float equal to 2.0' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: 2.0
       end
 
@@ -74,6 +80,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns true when the version is a float greater than 2.0' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: 2.3
       end
 
@@ -83,6 +90,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns true when the version is a string greater than 2.0' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: '2.0.1'
       end
 
@@ -92,6 +100,7 @@ RSpec.describe ApolloFederation::Schema do
     it 'returns true when the version is a string equal to 2.3' do
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         federation version: '2.3'
       end
 
@@ -110,6 +119,7 @@ RSpec.describe ApolloFederation::Schema do
       end
       schema = Class.new(GraphQL::Schema) do
         include ApolloFederation::Schema
+
         query query_type
       end
 

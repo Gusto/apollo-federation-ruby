@@ -1,7 +1,9 @@
-require: rubocop-rspec
+plugins: rubocop-rspec
 
 AllCops:
-  TargetRubyVersion: 2.3
+  TargetRubyVersion: 3.4
+  NewCops: enable
+  SuggestExtensions: false
   DisplayCopNames: true
   Exclude:
     - 'node_modules/**/*'
@@ -21,8 +23,6 @@ Style/TrailingCommaInArrayLiteral:
 Style/TrailingCommaInHashLiteral:
   Enabled: true
   EnforcedStyleForMultiline: consistent_comma
-Style/BracesAroundHashParameters:
-  EnforcedStyle: context_dependent
 Style/ConditionalAssignment:
   EnforcedStyle: assign_inside_condition
   IncludeTernaryExpressions: false
@@ -38,6 +38,9 @@ Style/NegatedIf:
   Enabled: false
 Style/Documentation:
   Enabled: false
+Style/OneClassPerFile:
+  Exclude:
+    - 'example/**/*'
 
 Metrics/AbcSize:
   Enabled: false
@@ -50,7 +53,7 @@ Metrics/ModuleLength:
 Metrics/ParameterLists:
   Max: 5
   CountKeywordArgs: false
-Metrics/LineLength:
+Layout/LineLength:
   Max: 120
   Exclude:
     - lib/apollo-federation/tracing/proto/apollo_pb.rb
@@ -64,11 +67,14 @@ RSpec/ExampleLength:
   Enabled: false
 RSpec/NestedGroups:
   Enabled: false
-RSpec/FilePath:
+RSpec/MultipleMemoizedHelpers:
+  Enabled: false
+RSpec/SpecFilePathFormat:
   CustomTransform:
     ApolloFederation: apollo-federation
 
-# Disabled so we can support Ruby 2.2
-# Rubocop only supports >= 2.3
-Gemspec/RequiredRubyVersion:
+Gemspec/DevelopmentDependencies:
+  EnforcedStyle: gemspec
+# Releases are pushed from CI with an API key, which cannot satisfy a gem-level MFA requirement.
+Gemspec/RequireMFA:
   Enabled: false

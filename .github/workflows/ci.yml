@@ -36,7 +36,7 @@ jobs:
       group: gusto-ubuntu-default
     strategy:
       matrix:
-        ruby: ['3.2', '3.3', '3.4']
+        ruby: ['3.4', '4.0']
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -59,7 +59,7 @@ jobs:
       group: gusto-ubuntu-default
     strategy:
       matrix:
-        ruby: ['3.2', '3.3', '3.4']
+        ruby: ['3.4', '4.0']
     env:
       # The main Gemfile pins `graphql ~> 2.0.0`, under which GraphQL::Execution::Next doesn't
       # exist and the next_execution-tagged specs are gated out entirely. This Gemfile pins
@@ -84,7 +84,7 @@ jobs:
       group: gusto-ubuntu-default
     strategy:
       matrix:
-        ruby: ['3.2', '3.3', '3.4']
+        ruby: ['3.4', '4.0']
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

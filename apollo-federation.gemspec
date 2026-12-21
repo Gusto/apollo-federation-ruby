@@ -15,7 +15,7 @@ Gem::Specification.new do |spec|
   spec.description   = spec.summary
   spec.homepage      = 'https://github.com/Gusto/apollo-federation-ruby'
   spec.license       = 'MIT'
-  spec.required_ruby_version = '>= 2.2.0' # bc of `.to_sym`
+  spec.required_ruby_version = '>= 3.4'
 
   spec.metadata    = {
     'homepage_uri' => 'https://github.com/Gusto/apollo-federation-ruby',
@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency 'graphql'
 
-  spec.add_runtime_dependency 'google-protobuf', '< 5'
+  spec.add_dependency 'google-protobuf', '< 5'
 
   spec.add_development_dependency 'actionpack'
   spec.add_development_dependency 'debug'
@@ -37,11 +37,12 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency 'rackup'
   spec.add_development_dependency 'rake'
   spec.add_development_dependency 'rspec'
-  spec.add_development_dependency 'rubocop', '~> 0.75.0'
+  spec.add_development_dependency 'rubocop', '~> 1.93'
   spec.add_development_dependency 'rubocop-rspec'
   spec.add_development_dependency 'webrick'
 
-  # TODO: 3.4 need to explicit add mutex_m and ostruct
+  # Former default gems that the locked Rails 7.0 does not declare.
+  spec.add_development_dependency 'logger'
   spec.add_development_dependency 'mutex_m'
   spec.add_development_dependency 'ostruct'
 end

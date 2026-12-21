@@ -29,13 +29,15 @@ module ApolloFederation
       end
 
       def tag(name:)
-        add_directive(name: 'tag', arguments: [name: 'name', values: name])
+        add_directive(name: 'tag', arguments: [{ name: 'name', values: name }])
       end
 
       def key(fields:, camelize: true, resolvable: true)
         arguments = [
-          name: 'fields',
-          values: ApolloFederation::FieldSetSerializer.serialize(fields, camelize: camelize),
+          {
+            name: 'fields',
+            values: ApolloFederation::FieldSetSerializer.serialize(fields, camelize: camelize),
+          },
         ]
         arguments.append(name: 'resolvable', values: resolvable) unless resolvable
         add_directive(

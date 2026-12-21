@@ -5,3 +5,5 @@ source 'https://rubygems.org'
 gemspec
 
 gem 'graphql', '~> 2.0.0'
+# graphql 2.0 passes `quirks_mode:` to JSON.generate, which json 3 removed.
+gem 'json', '< 3'
