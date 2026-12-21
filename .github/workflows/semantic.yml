@@ -8,7 +8,8 @@ on:
       - synchronize
       - reopened
 
-permissions: {}
+permissions:
+  pull-requests: read
 
 jobs:
   main:
@@ -16,16 +17,6 @@ jobs:
     runs-on:
       group: gusto-ubuntu-default
     steps:
-      - name: Check the title follows Conventional Commits
-        shell: bash
+      - uses: amannn/action-semantic-pull-request@v6
         env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
-          pattern="^(${types})(\([^()]+\))?!?: [^[:space:]]"
-          if [[ "$TITLE" =~ $pattern ]]; then
-            printf 'PR title is valid: %s\n' "$TITLE"
-          else
-            printf '::error title=Invalid PR title::"%s" must look like "type(optional scope): subject", where type is one of: %s\n' "$TITLE" "${types//|/, }"
-            exit 1
-          fi
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
