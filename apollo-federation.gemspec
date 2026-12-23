@@ -37,8 +37,6 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency 'rackup'
   spec.add_development_dependency 'rake'
   spec.add_development_dependency 'rspec'
-  spec.add_development_dependency 'rubocop', '~> 0.75.0'
-  spec.add_development_dependency 'rubocop-rspec'
   spec.add_development_dependency 'webrick'
 
   # TODO: 3.4 need to explicit add mutex_m and ostruct

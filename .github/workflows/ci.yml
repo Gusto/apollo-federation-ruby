@@ -37,6 +37,8 @@ jobs:
     strategy:
       matrix:
         ruby: ['3.2', '3.3', '3.4']
+    env:
+      BUNDLE_WITHOUT: lint
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -85,6 +87,8 @@ jobs:
     strategy:
       matrix:
         ruby: ['3.2', '3.3', '3.4']
+    env:
+      BUNDLE_WITHOUT: lint
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
