@@ -73,8 +73,12 @@ RSpec/SpecFilePathFormat:
   CustomTransform:
     ApolloFederation: apollo-federation
 
+# RuboCop lives in the Gemfile's lint group so the test jobs can skip installing it.
 Gemspec/DevelopmentDependencies:
   EnforcedStyle: gemspec
+  AllowedGems:
+    - rubocop
+    - rubocop-rspec
 # Releases are pushed from CI with an API key, which cannot satisfy a gem-level MFA requirement.
 Gemspec/RequireMFA:
   Enabled: false

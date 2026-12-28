@@ -37,8 +37,6 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency 'rackup'
   spec.add_development_dependency 'rake'
   spec.add_development_dependency 'rspec'
-  spec.add_development_dependency 'rubocop', '~> 1.93'
-  spec.add_development_dependency 'rubocop-rspec'
   spec.add_development_dependency 'webrick'
 
   # Former default gems that the locked Rails 7.0 does not declare.
