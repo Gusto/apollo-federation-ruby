@@ -12,7 +12,7 @@ module ApolloFederation
       include HasDirectives
 
       def tag(name:)
-        add_directive(name: 'tag', arguments: [name: 'name', values: name])
+        add_directive(name: 'tag', arguments: [{ name: 'name', values: name }])
       end
 
       def inaccessible

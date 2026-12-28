@@ -26,7 +26,7 @@ module ApolloFederation
         else
           entities_field_options = {}
         end
-        field(:_entities, [entity_type, null: true], null: false, **entities_field_options) do
+        field(:_entities, [entity_type, { null: true }], null: false, **entities_field_options) do
           argument :representations, [Any], required: true
         end
       end
@@ -53,35 +53,13 @@ module ApolloFederation
           .group_by { |(r, _i)| r[:__typename] }
 
         maybe_lazies = grouped_references_with_indices.map do |typename, references_with_indices|
-          references = references_with_indices.map(&:first)
           indices = references_with_indices.map(&:last)
 
-          # TODO: Use warden or schema?
-          type = context.warden.get_type(typename)
-          if type.nil? || type.kind != GraphQL::TypeKinds::OBJECT
-            # TODO: Raise a specific error class?
-            raise "The _entities resolver tried to load an entity for type \"#{typename}\"," \
-                  ' but no object type of that name was found in the schema'
-          end
-
+          type = entity_type(context, typename)
           # TODO: What if the type is an interface?
           type_class = class_of_type(type)
-
-          if type_class.underscore_reference_keys
-            references.map! do |reference|
-              reference.transform_keys do |key|
-                GraphQL::Schema::Member::BuildType.underscore(key.to_s).to_sym
-              end
-            end
-          end
-
-          if type_class.respond_to?(:resolve_references)
-            results = type_class.resolve_references(references, context)
-          elsif type_class.respond_to?(:resolve_reference)
-            results = references.map { |reference| type_class.resolve_reference(reference, context) }
-          else
-            results = references
-          end
+          references = normalize_reference_keys(type_class, references_with_indices.map(&:first))
+          results = load_references(type_class, references, context)
 
           context.schema.after_lazy(results) do |resolved_results|
             resolved_results.zip(indices).each do |result, i|
@@ -101,6 +79,38 @@ module ApolloFederation
         # entry for each requested entity
         GraphQL::Execution::Lazy.all(maybe_lazies).then do
           final_result
+        end
+      end
+
+      def entity_type(context, typename)
+        # TODO: Use warden or schema?
+        type = context.warden.get_type(typename)
+        if type.nil? || type.kind != GraphQL::TypeKinds::OBJECT
+          # TODO: Raise a specific error class?
+          raise "The _entities resolver tried to load an entity for type \"#{typename}\", " \
+                'but no object type of that name was found in the schema'
+        end
+
+        type
+      end
+
+      def normalize_reference_keys(type_class, references)
+        return references unless type_class.underscore_reference_keys
+
+        references.map do |reference|
+          reference.transform_keys do |key|
+            GraphQL::Schema::Member::BuildType.underscore(key.to_s).to_sym
+          end
+        end
+      end
+
+      def load_references(type_class, references, context)
+        if type_class.respond_to?(:resolve_references)
+          type_class.resolve_references(references, context)
+        elsif type_class.respond_to?(:resolve_reference)
+          references.map { |reference| type_class.resolve_reference(reference, context) }
+        else
+          references
         end
       end
 

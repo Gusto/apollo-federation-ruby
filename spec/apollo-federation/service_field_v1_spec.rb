@@ -16,6 +16,7 @@ RSpec.describe ApolloFederation::ServiceField do
 
       Class.new(GraphQL::Schema::Object) do
         include ApolloFederation::Object
+
         field_class base_field
       end
     end
@@ -609,6 +610,7 @@ RSpec.describe ApolloFederation::ServiceField do
         base_field_class = base_field
         Class.new(GraphQL::Schema::Object) do
           include ApolloFederation::Object
+
           field_class base_field_class
         end
       end
@@ -628,6 +630,7 @@ RSpec.describe ApolloFederation::ServiceField do
         query_class = query
         built_schema = Class.new(GraphQL::Schema) do
           include ApolloFederation::Schema
+
           query query_class
           use GraphQL::Dataloader
           self.dataloader_class = GraphQL::Dataloader

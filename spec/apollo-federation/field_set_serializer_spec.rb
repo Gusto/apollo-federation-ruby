@@ -27,7 +27,7 @@ RSpec.describe ApolloFederation::FieldSetSerializer do
 
     it 'serializes nested selections' do
       expect(
-        described_class.serialize([:id, organization: :id], camelize: camelize),
+        described_class.serialize([:id, { organization: :id }], camelize: camelize),
       ).to eql('id organization { id }')
     end
 
@@ -61,7 +61,7 @@ RSpec.describe ApolloFederation::FieldSetSerializer do
 
     it 'serializes nested selections' do
       expect(
-        described_class.serialize([:id, organization: :id], camelize: camelize),
+        described_class.serialize([:id, { organization: :id }], camelize: camelize),
       ).to eql('id organization { id }')
     end
 
